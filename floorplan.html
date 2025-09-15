@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Floorplan with Interactive Markers</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Pulsing animation for the marker */
+        .marker {
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 1);
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            }
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+            }
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 flex flex-col lg:flex-row items-start justify-center min-h-screen p-4 gap-4">
+
+    <!-- Main content: Floorplan -->
+    <div class="bg-white p-4 sm:p-6 rounded-xl shadow-lg text-center w-full max-w-5xl">
+        <!-- Image container for relative positioning of markers -->
+        <div id="image-container" class="relative inline-block">
+            <img src="https://i.imgur.com/oH6KpEK.jpeg" alt="Floorplan Preview" class="max-w-full h-auto rounded-lg shadow-md border border-gray-200" style="max-width: 900px;">
+            <!-- Markers will be injected here by JavaScript -->
+        </div>
+        <p class="mt-4 text-lg text-gray-600">Click on a marker to edit pillar details.</p>
+    </div>
+
+    <!-- Sidebar: Saved Pillars List -->
+    <div class="bg-white p-4 sm:p-6 rounded-xl shadow-lg w-full lg:w-80 lg:max-w-xs flex-shrink-0">
+        <h2 class="text-xl font-bold mb-4 text-gray-700">Saved Pillars</h2>
+        <ul id="pillar-list" class="space-y-2">
+            <!-- Pillar list items will be injected here by JavaScript -->
+        </ul>
+    </div>
+
+    <!-- Popup Modal for Editing (hidden by default) -->
+    <div id="popup-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
+            <h3 class="text-2xl font-bold mb-4">Edit Pillar Details</h3>
+            <form id="edit-form" class="space-y-3">
+                <input type="hidden" id="edit-id">
+                <div>
+                    <label for="edit-label" class="block text-sm font-medium text-gray-700">Label</label>
+                    <input type="text" id="edit-label" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="edit-height" class="block text-sm font-medium text-gray-700">Height</label>
+                    <input type="text" id="edit-height" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="edit-circumference" class="block text-sm font-medium text-gray-700">Circumference</label>
+                    <input type="text" id="edit-circumference" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="edit-material" class="block text-sm font-medium text-gray-700">Material</label>
+                    <input type="text" id="edit-material" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                 <div>
+                    <label for="edit-notes" class="block text-sm font-medium text-gray-700">Notes</label>
+                    <textarea id="edit-notes" rows="3" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"></textarea>
+                </div>
+            </form>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="cancel-button" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition-colors">Cancel</button>
+                <button id="save-button" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition-colors">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // In-memory data store for pillars
+            const pillars = [
+                {
+                    id: 'p1',
+                    label: 'Main Entrance Pillar',
+                    x: 23,
+                    y: 45,
+                    height: '12m',
+                    circumference: '3.5m',
+                    material: 'Reinforced Concrete',
+                    notes: 'Primary support structure at the main entrance. Check for cracks during inspection.'
+                }
+            ];
+
+            const imageContainer = document.getElementById('image-container');
+            const pillarList = document.getElementById('pillar-list');
+            const modal = document.getElementById('popup-modal');
+            const form = document.getElementById('edit-form');
+            const cancelButton = document.getElementById('cancel-button');
+            const saveButton = document.getElementById('save-button');
+
+            // --- RENDER FUNCTIONS ---
+            
+            // Renders all markers on the image
+            const renderMarkers = () => {
+                // Clear existing markers
+                imageContainer.querySelectorAll('.marker-wrapper').forEach(m => m.remove());
+
+                pillars.forEach(pillar => {
+                    const markerWrapper = document.createElement('div');
+                    markerWrapper.className = 'marker-wrapper absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer p-2';
+                    markerWrapper.style.left = `${pillar.x}%`;
+                    markerWrapper.style.top = `${pillar.y}%`;
+                    markerWrapper.dataset.id = pillar.id;
+
+                    const marker = document.createElement('div');
+                    marker.className = 'marker w-4 h-4 bg-red-500 rounded-full border-2 border-white';
+                    
+                    markerWrapper.appendChild(marker);
+                    markerWrapper.addEventListener('click', () => openModal(pillar.id));
+                    imageContainer.appendChild(markerWrapper);
+                });
+            };
+
+            // Renders the list of pillars in the sidebar
+            const renderPillarList = () => {
+                pillarList.innerHTML = ''; // Clear the list
+                if (pillars.length === 0) {
+                     pillarList.innerHTML = `<li class="text-gray-500 italic">No pillars saved yet.</li>`;
+                } else {
+                    pillars.forEach(pillar => {
+                        const li = document.createElement('li');
+                        li.className = 'text-gray-800 bg-gray-50 p-3 rounded-md border border-gray-200';
+                        li.textContent = pillar.label;
+                        pillarList.appendChild(li);
+                    });
+                }
+            };
+            
+            // --- MODAL FUNCTIONS ---
+
+            // Opens and populates the modal with data for a specific pillar
+            const openModal = (id) => {
+                const pillar = pillars.find(p => p.id === id);
+                if (!pillar) return;
+
+                form.querySelector('#edit-id').value = pillar.id;
+                form.querySelector('#edit-label').value = pillar.label;
+                form.querySelector('#edit-height').value = pillar.height;
+                form.querySelector('#edit-circumference').value = pillar.circumference;
+                form.querySelector('#edit-material').value = pillar.material;
+                form.querySelector('#edit-notes').value = pillar.notes;
+                
+                modal.classList.remove('hidden');
+            };
+
+            // Closes the modal
+            const closeModal = () => {
+                modal.classList.add('hidden');
+            };
+            
+            // --- EVENT HANDLERS ---
+
+            // Handles the save button click
+            const handleSave = () => {
+                const id = form.querySelector('#edit-id').value;
+                const pillarIndex = pillars.findIndex(p => p.id === id);
+                if (pillarIndex === -1) return;
+                
+                // Update the in-memory data
+                pillars[pillarIndex] = {
+                    ...pillars[pillarIndex],
+                    label: form.querySelector('#edit-label').value,
+                    height: form.querySelector('#edit-height').value,
+                    circumference: form.querySelector('#edit-circumference').value,
+                    material: form.querySelector('#edit-material').value,
+                    notes: form.querySelector('#edit-notes').value
+                };
+
+                renderPillarList(); // Re-render the sidebar list
+                closeModal();
+            };
+
+            // --- INITIALIZATION ---
+            
+            // Add event listeners
+            saveButton.addEventListener('click', handleSave);
+            cancelButton.addEventListener('click', closeModal);
+            // Close modal if user clicks outside the content area
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    closeModal();
+                }
+            });
+
+            // Initial render on page load
+            renderMarkers();
+            renderPillarList();
+        });
+    </script>
+
+</body>
+</html>
+
